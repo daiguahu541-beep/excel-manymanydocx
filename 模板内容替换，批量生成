@@ -29,15 +29,26 @@ Public Sub Batch_Generate_Word_Reports()
     Dim lastRow As Long
     lastRow = ws.Cells(ws.Rows.Count, COL_CODE).End(xlUp).Row
 
+    If Dir(templatePath) = "" Then
+        MsgBox "模板文件不存在：" & vbCrLf & templatePath, vbCritical
+        Exit Sub
+    End If
+
+    If lastRow < firstRow Then
+        MsgBox "没有可处理的数据行（请确认表头在第1行，数据从第2行开始）。", vbInformation
+        Exit Sub
+    End If
+
 
     '==== 创建输出目录 ====
     If Right(outFolder, 1) <> "\" Then outFolder = outFolder & "\"
-    If Dir(outFolder, vbDirectory) = "" Then MkDir outFolder
+    EnsureFolderExists outFolder
 
     '==== 启动 Word（晚绑定）====
     Dim wdApp As Object, wdDoc As Object
     Set wdApp = CreateObject("Word.Application")
     wdApp.Visible = False
+    wdApp.DisplayAlerts = 0
 
     Dim i As Long
     Dim companyName As String, code As String, indu As String, paragraph As String
@@ -139,5 +150,11 @@ Private Function SafeFileName(ByVal s As String) As String
     SafeFileName = s
 End Function
 
-
+Private Sub EnsureFolderExists(ByVal folderPath As String)
+    Dim fso As Object
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    If Not fso.FolderExists(folderPath) Then
+        fso.CreateFolder folderPath
+    End If
+End Sub
 
