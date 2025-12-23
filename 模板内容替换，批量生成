@@ -1,0 +1,143 @@
+
+Option Explicit
+
+'=========================
+' 一键批量生成 Word 报告
+'=========================
+Public Sub Batch_Generate_Word_Reports()
+
+    '==== 模板路径：必须是一个真实存在的 .docx 文件 ====
+    Dim templatePath As String
+    templatePath = "C:\Users\13650\Desktop\模板.docx"
+
+    '==== 输出文件夹：建议以 \ 结尾 ====
+    Dim outFolder As String
+    outFolder = "C:\Users\13650\Desktop\批量生成\"
+
+    '==== 数据所在工作表 ====
+    Dim ws As Worksheet
+    Set ws = ActiveSheet
+
+    '==== 列号映射（按你自己的表改：数字=第几列）====
+    Const COL_NAME As Long = 2   'B 公司名称
+    Const COL_CODE As Long = 3   'C 股票代码
+    Const COL_INDU As Long = 4   'D 行业
+    Const COL_TEXT As Long = 5   'E 点评段落
+
+    '==== 从第2行开始（第1行是表头）====
+    Dim firstRow As Long: firstRow = 2
+    Dim lastRow As Long
+    lastRow = ws.Cells(ws.Rows.Count, COL_CODE).End(xlUp).Row
+
+
+    '==== 创建输出目录 ====
+    If Right(outFolder, 1) <> "\" Then outFolder = outFolder & "\"
+    If Dir(outFolder, vbDirectory) = "" Then MkDir outFolder
+
+    '==== 启动 Word（晚绑定）====
+    Dim wdApp As Object, wdDoc As Object
+    Set wdApp = CreateObject("Word.Application")
+    wdApp.Visible = False
+
+    Dim i As Long
+    Dim companyName As String, code As String, indu As String, paragraph As String
+    Dim fileName As String, savePath As String
+    Dim fixedDate As String: fixedDate = "20251230"
+
+    On Error GoTo EH
+    Application.ScreenUpdating = False
+
+    For i = firstRow To lastRow
+
+        code = Trim(CStr(ws.Cells(i, COL_CODE).Value))
+        companyName = Trim(CStr(ws.Cells(i, COL_NAME).Value))
+
+        '跳过空行
+        If Len(code) = 0 And Len(companyName) = 0 Then GoTo NextI
+
+        indu = Trim(CStr(ws.Cells(i, COL_INDU).Value))
+
+        paragraph = CStr(ws.Cells(i, COL_TEXT).Value)
+        '把 CHAR(10) 换行转成 Word 可识别换行，避免异常
+        paragraph = Replace(paragraph, Chr(10), vbCrLf)
+        paragraph = Trim(paragraph)
+
+        '打开模板
+        Set wdDoc = wdApp.Documents.Open(templatePath, ReadOnly:=True)
+
+        '替换占位符（模板里要存在这些 {{}}）
+        ReplaceAll wdDoc, "{{公司名称}}", companyName
+        ReplaceAll wdDoc, "{{股票代码}}", code
+        ReplaceAll wdDoc, "{{行业}}", indu
+        ReplaceAll wdDoc, "{{点评段落}}", paragraph
+
+        '文件名：{{股票代码}}_个股点评报告_{{公司名称}}点评_20251230_王欢.docx
+        fileName = SafeFileName(code & "_个股点评报告_" & companyName & "点评_" & fixedDate & "_王欢.docx")
+        savePath = outFolder & fileName
+
+        wdDoc.SaveAs2 savePath
+        wdDoc.Close SaveChanges:=False
+        Set wdDoc = Nothing
+
+NextI:
+    Next i
+
+    wdApp.Quit
+    Set wdApp = Nothing
+
+    Application.ScreenUpdating = True
+    MsgBox "完成！输出位置：" & vbCrLf & outFolder, vbInformation
+    Exit Sub
+
+EH:
+    Dim eNum As Long, eDesc As String
+    eNum = Err.Number
+    eDesc = Err.Description
+
+    Application.ScreenUpdating = True
+
+    On Error Resume Next
+    If Not wdDoc Is Nothing Then wdDoc.Close SaveChanges:=False
+    If Not wdApp Is Nothing Then wdApp.Quit
+
+    MsgBox "出错Excel行号：" & i & vbCrLf & _
+           "Err.Number：" & eNum & vbCrLf & _
+           "Err.Description：" & eDesc, vbCritical
+
+
+
+End Sub
+
+'=========================
+' 全文替换（Word Find）
+'=========================
+Private Sub ReplaceAll(ByVal doc As Object, ByVal findText As String, ByVal replaceText As String)
+    With doc.Content.Find
+        .ClearFormatting
+        .Replacement.ClearFormatting
+        .Text = findText
+        .Replacement.Text = replaceText
+        .Forward = True
+        .Wrap = 1          'wdFindContinue
+        .Format = False
+        .MatchCase = False
+        .MatchWholeWord = False
+        .MatchWildcards = False
+        .Execute Replace:=2 'wdReplaceAll
+    End With
+End Sub
+
+'=========================
+' 清理非法文件名字符
+'=========================
+Private Function SafeFileName(ByVal s As String) As String
+    Dim badChars As Variant, ch As Variant
+    badChars = Array("\", "/", ":", "*", "?", """", "<", ">", "|")
+    For Each ch In badChars
+        s = Replace(s, ch, "_")
+    Next ch
+    SafeFileName = s
+End Function
+
+
+
